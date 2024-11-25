@@ -28,6 +28,38 @@ import 'byte_stream.dart';
 /// unawaited(request.sink.close());
 /// final response = await request.send();
 /// ```
+///
+/// # Web compatibility
+///
+/// [StreamedRequest] requires the browser's Fetch API implementation to support
+/// `ReadableStream` as a request in body. This is currently only implemented in
+/// Chrome (and other Chromium based browsers) and will not work in Firefox or
+/// Safari.
+///
+/// Default `HttpClient` implementation in the browser (`BrowserClient`) does
+/// not attempt to hide browser limitations by silently buffering the whole
+/// request body in memory if streaming is not supported, it instead simply
+/// rejects [StreamedRequest]. This choice is made to make developer clearly
+/// aware of the limitations of the underlying platform. If buffering request
+/// body in memory is an acceptable behavior developer can always use
+/// non-streaming `Request` instead.
+///
+/// Futhermore, even in Chrome streaming requests come with a number of
+/// restrictions:
+///
+/// * Redirects (except [`303 See Other`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/303))
+///   are not supported: the request will simply fail. Note that `303` redirects
+///   are supported because they discard the body;
+/// * CORS is required and streaming requests always trigger
+///   a [preflight request](https://developer.mozilla.org/en-US/docs/Glossary/Preflight_request);
+/// * HTTP/2 or QUIC is required. Trying to perform streaming request over
+///   HTTP/1.1 will simply fail.
+///
+/// If any of these requirements are not satisfied request will throw a
+/// `ClientException` with `Failed to fetch` message. Actual error details
+/// can only be found by inspecting browser console or networking tab in
+/// browser's developer tools.
+///
 class StreamedRequest extends BaseRequest {
   /// The sink to which to write data that will be sent as the request body.
   ///

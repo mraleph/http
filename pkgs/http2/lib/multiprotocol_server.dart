@@ -47,7 +47,7 @@ class MultiProtocolHttpServer {
   static Future<MultiProtocolHttpServer> bind(
       Object? address, int port, SecurityContext context,
       {http2.ServerSettings? settings}) async {
-    context.setAlpnProtocols(['h2', 'h2-14', 'http/1.1'], true);
+    context.setAlpnProtocols([/*'h2', 'h2-14',*/ 'http/1.1'], true);
     var secureServer = await SecureServerSocket.bind(address, port, context);
     return MultiProtocolHttpServer._(secureServer, settings);
   }
@@ -69,6 +69,7 @@ class MultiProtocolHttpServer {
     // 1. Start listening on the real [SecureServerSocket].
     _serverSocket.listen((SecureSocket socket) {
       var protocol = socket.selectedProtocol;
+      print(protocol);
       if (protocol == null || protocol == 'http/1.1') {
         _http11Controller.addHttp11Socket(socket);
       } else if (protocol == 'h2' || protocol == 'h2-14') {

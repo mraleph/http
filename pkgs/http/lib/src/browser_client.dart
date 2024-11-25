@@ -4,11 +4,15 @@
 
 import 'dart:async';
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+import 'dart:typed_data';
 
 import 'package:web/web.dart'
     show
         AbortController,
         HeadersInit,
+        ReadableByteStreamController,
+        ReadableStream,
         ReadableStreamDefaultReader,
         RequestInit,
         Response,
@@ -18,6 +22,7 @@ import 'base_client.dart';
 import 'base_request.dart';
 import 'exception.dart';
 import 'streamed_response.dart';
+import 'streamed_request.dart';
 
 /// Create a [BrowserClient].
 ///
@@ -29,6 +34,15 @@ BaseClient createClient() {
   }
   return BrowserClient();
 }
+
+final bool _supportsReadableByteStream = () {
+  try {
+    ReadableStream(_StreamSource(type: 'bytes'));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}();
 
 /// A `package:web`-based HTTP client that runs in the browser and is backed by
 /// [`window.fetch`](https://fetch.spec.whatwg.org/).
@@ -61,26 +75,80 @@ class BrowserClient extends BaseClient {
           'HTTP request failed. Client is already closed.', request.url);
     }
 
-    final bodyBytes = await request.finalize().toBytes();
+    final JSAny? requestBody;
+    String? requestDuplex;
+
+    if (request is StreamedRequest) {
+      // If the user has requested body streaming then try using ReadableStream
+      // as the body. This is currently only supported by Chrome we fail
+      // eagerly to prevent users relying on streaming in the browsers where it
+      // is not supported.
+      if (!_supportsReadableByteStream) {
+        _reportStreamingSupportError();
+      }
+
+      late StreamSubscription<List<int>> bodySubscription;
+      requestBody = ReadableStream(
+        _StreamSource(
+          type: 'bytes',
+          start: (ReadableByteStreamController controller) {
+            bodySubscription = request.finalize().listen(
+              (chunk) {
+                final chunkBytes =
+                    chunk is Uint8List ? chunk : Uint8List.fromList(chunk);
+                controller.enqueue(chunkBytes.toJS);
+                if ((controller.desiredSize ?? 0.0) <= 0.0 &&
+                    !bodySubscription.isPaused) {
+                  bodySubscription.pause();
+                }
+              },
+              onError: (Object e) => controller.error('$e'.toJS),
+              onDone: () => controller.close(),
+            );
+          }.toJS,
+          pull: () {
+            if (bodySubscription.isPaused) {
+              bodySubscription.resume();
+            }
+          }.toJS,
+          cancel: () {
+            bodySubscription.cancel();
+          }.toJS,
+        ),
+      );
+
+      // Override toString on the created readable stream. If the browser does
+      // not support ReadableStream as a body it will try to stringify it
+      // instead. Attaching toString allows us to intercept this and report
+      // a proper error.
+
+      (requestBody as JSObject)
+          .setProperty('toString'.toJS, _reportStreamingSupportError.toJS);
+      requestDuplex = 'half';
+    } else {
+      final bodyBytes = await request.finalize().toBytes();
+      requestBody = bodyBytes.isNotEmpty ? bodyBytes.toJS : null;
+    }
+
     try {
-      final response = await window
-          .fetch(
-            '${request.url}'.toJS,
-            RequestInit(
-              method: request.method,
-              body: bodyBytes.isNotEmpty ? bodyBytes.toJS : null,
-              credentials: withCredentials ? 'include' : 'same-origin',
-              headers: {
-                if (request.contentLength case final contentLength?)
-                  'content-length': contentLength,
-                for (var header in request.headers.entries)
-                  header.key: header.value,
-              }.jsify()! as HeadersInit,
-              signal: _abortController.signal,
-              redirect: request.followRedirects ? 'follow' : 'error',
-            ),
-          )
-          .toDart;
+      final requestInit = RequestInit(
+        method: request.method,
+        body: requestBody,
+        credentials: withCredentials ? 'include' : 'same-origin',
+        headers: {
+          if (request.contentLength case final contentLength?)
+            'content-length': contentLength,
+          for (var header in request.headers.entries) header.key: header.value,
+        }.jsify()! as HeadersInit,
+        signal: _abortController.signal,
+        redirect: request.followRedirects ? 'follow' : 'error',
+      );
+      if (requestDuplex != null) {
+        requestInit.duplex = requestDuplex;
+      }
+
+      final response =
+          await window.fetch('${request.url}'.toJS, requestInit).toDart;
 
       final contentLengthHeader = response.headers.get('content-length');
 
@@ -130,6 +198,19 @@ Never _rethrowAsClientException(Object e, StackTrace st, BaseRequest request) {
     var message = e.toString();
     if (message.startsWith('TypeError: ')) {
       message = message.substring('TypeError: '.length);
+    }
+    if (message == 'Failed to fetch') {
+      // Browsers are not very forthcoming with networking errors, help
+      // developer by telling them to look at the browser console and networking
+      // tab.
+      message += '. See browser console for more details.';
+      if (request is StreamedRequest) {
+        message +=
+            ' Note that request streaming requires CORS, HTTP/2 or QUIC and '
+            'does not support redirects (except 303) - violating these '
+            'requirements will cause request to fail. Refer to StreamedRequest '
+            'documentation for more compatibility info.';
+      }
     }
     e = ClientException(message, request.url);
   }
@@ -183,4 +264,19 @@ Stream<List<int>> _readBody(BaseRequest request, Response response) async* {
 @JS()
 extension type _IterableHeaders._(JSObject _) implements JSObject {
   external void forEach(JSFunction fn);
+}
+
+@JS()
+extension type _StreamSource._(JSObject _) implements JSObject {
+  external factory _StreamSource({
+    JSFunction start,
+    JSFunction cancel,
+    JSFunction pull,
+    String type,
+  });
+}
+
+void _reportStreamingSupportError() {
+  throw ClientException('This browser does not implement request streaming. '
+      'Check StreamedRequest documentation for compatibility notes.');
 }
