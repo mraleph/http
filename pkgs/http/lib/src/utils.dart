@@ -6,6 +6,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'blob_stub.dart' if (dart.library.js_interop) 'package:web/web.dart'
+    as web;
+
 import 'byte_stream.dart';
 
 /// Converts a [Map] from parameter names to values to a URL query string.
@@ -58,6 +61,8 @@ ByteStream toByteStream(Stream<List<int>> stream) {
   if (stream is ByteStream) return stream;
   return ByteStream(stream);
 }
+
+extension BlobToByteStream on web.Blob {}
 
 /// Calls [onDone] once [stream] (a single-subscription [Stream]) is finished.
 ///

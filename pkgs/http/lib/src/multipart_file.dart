@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import 'package:http_parser/http_parser.dart';
 
+import 'blob.dart';
 import 'byte_stream.dart';
 import 'multipart_file_stub.dart' if (dart.library.io) 'multipart_file_io.dart';
 import 'multipart_request.dart';
@@ -79,6 +80,9 @@ class MultipartFile {
     return MultipartFile.fromBytes(field, encoding.encode(value),
         filename: filename, contentType: contentType);
   }
+
+  factory MultipartFile.fromBlob(String field, Blob blob) =>
+      MultipartFile(field, BlobStream(blob), blob.size);
 
   // TODO(nweiz): Infer the content-type from the filename.
   /// Creates a new [MultipartFile] from a path to a file on disk.

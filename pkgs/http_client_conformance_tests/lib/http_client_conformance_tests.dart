@@ -26,7 +26,7 @@ export 'src/close_tests.dart' show testClose;
 export 'src/compressed_response_body_tests.dart'
     show testCompressedResponseBody;
 export 'src/isolate_test.dart' show testIsolate;
-export 'src/multipart_tests.dart' show testMultipartRequests;
+export 'src/multipart_tests.dart' show testMultipartRequests, BlobFactory;
 export 'src/multiple_clients_tests.dart' show testMultipleClients;
 export 'src/redirect_tests.dart' show testRedirect;
 export 'src/request_body_streamed_tests.dart' show testRequestBodyStreamed;
@@ -75,18 +75,17 @@ export 'src/server_errors_test.dart' show testServerErrors;
 /// The tests are run against a series of HTTP servers that are started by the
 /// tests. If the tests are run in the browser, then the test servers are
 /// started in another process. Otherwise, the test servers are run in-process.
-void testAll(
-  Client Function() clientFactory, {
-  bool canStreamRequestBody = true,
-  bool canStreamResponseBody = true,
-  bool redirectAlwaysAllowed = false,
-  bool canWorkInIsolates = true,
-  bool preservesMethodCase = false,
-  bool supportsFoldedHeaders = true,
-  bool canSendCookieHeaders = false,
-  bool canReceiveSetCookieHeaders = false,
-  bool supportsMultipartRequest = true,
-}) {
+void testAll(Client Function() clientFactory,
+    {bool canStreamRequestBody = true,
+    bool canStreamResponseBody = true,
+    bool redirectAlwaysAllowed = false,
+    bool canWorkInIsolates = true,
+    bool preservesMethodCase = false,
+    bool supportsFoldedHeaders = true,
+    bool canSendCookieHeaders = false,
+    bool canReceiveSetCookieHeaders = false,
+    bool supportsMultipartRequest = true,
+    BlobFactory? blobFactory}) {
   testRequestBody(clientFactory());
   testRequestBodyStreamed(clientFactory(),
       canStreamRequestBody: canStreamRequestBody);
@@ -103,8 +102,11 @@ void testAll(
   testServerErrors(clientFactory());
   testCompressedResponseBody(clientFactory());
   testMultipleClients(clientFactory);
-  testMultipartRequests(clientFactory(),
-      supportsMultipartRequest: supportsMultipartRequest);
+  testMultipartRequests(
+    clientFactory(),
+    supportsMultipartRequest: supportsMultipartRequest,
+    blobFactory: blobFactory,
+  );
   testClose(clientFactory);
   testIsolate(clientFactory, canWorkInIsolates: canWorkInIsolates);
   testRequestCookies(clientFactory(),

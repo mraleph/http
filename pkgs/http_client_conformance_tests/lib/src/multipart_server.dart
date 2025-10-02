@@ -27,6 +27,8 @@ void hybridMain(StreamChannel<Object?> channel) async {
         ..contentLength = 0
         ..statusCode = HttpStatus.ok;
 
+      print('REQUEST: ${request.method} ${request.uri}');
+
       if (request.method == 'OPTIONS') {
         // Handle a CORS preflight request:
         // https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS#preflighted_requests
@@ -39,8 +41,17 @@ void hybridMain(StreamChannel<Object?> channel) async {
         request.headers.forEach((field, value) {
           headers[field] = value;
         });
-        final body =
-            await const Utf8Decoder().bind(request).fold('', (x, y) => '$x$y');
+
+        final chunks = <List<int>>[];
+        await for (var chunk in request) {
+          chunks.add(chunk);
+          print(chunk.length);
+          await Future.delayed(const Duration(milliseconds: 100));
+        }
+
+        final body = await const Utf8Decoder()
+            .bind(Stream.fromIterable(chunks))
+            .fold('', (x, y) => '$x$y');
         await request.response.close();
         channel.sink.add([headers, body]);
       }

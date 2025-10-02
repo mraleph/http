@@ -6,6 +6,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'blob.dart';
+
 /// A stream of chunks of bytes representing a single piece of data.
 final class ByteStream extends StreamView<List<int>> {
   const ByteStream(super.stream);
@@ -34,4 +36,10 @@ final class ByteStream extends StreamView<List<int>> {
 
   Stream<String> toStringStream([Encoding encoding = utf8]) =>
       encoding.decoder.bind(this);
+}
+
+final class BlobStream extends ByteStream {
+  final Blob blob;
+
+  BlobStream(this.blob) : super(blob.toStream());
 }

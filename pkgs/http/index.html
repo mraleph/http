@@ -1,0 +1,55 @@
+<html>
+
+<body>
+
+<h1>Hi!</h1>
+
+<script type="text/javascript">
+  async function createFile(fileName, content) {
+    const root = await window.navigator.storage.getDirectory();
+    const fileHandle = await root.getFileHandle(fileName, {create: true});
+    const writable = await fileHandle.createWritable();
+    await writable.write(content);
+    await writable.close();
+    return await fileHandle.getFile();
+  }
+
+  async function uploadTo(uri) {
+    let file = await createFile('test.json', 'hi!');
+    let formData = new FormData();
+    formData.append('fff', file);
+    formData.append('aaa', 'bbb');
+    formData.append('xxx', 'zzz');
+    formData.append('asdasd', new Blob(['aasas'], { type: "text/xml" }), 'aasdda');
+    var xhr = new XMLHttpRequest();
+    /*
+    xhr.onreadystatechange = function() {
+        if (xhr.readyState === XMLHttpRequest.DONE) {
+            if (xhr.status === 200) {
+                console.log('success');
+            } else {
+                console.log('error');
+            }
+        }
+    };*/
+
+    function reportProgress(what) {
+        return function (event) {
+          console.log(`${what}: ${event.loaded} ${event.total}`);
+        };
+    }
+    xhr.upload.onloadstart = reportProgress('onloadstart');
+    xhr.upload.onloadend = reportProgress('onloadend');
+    xhr.upload.onprogress = reportProgress('onprogress');
+    xhr.open('PUT','http://localhost:8182/upload', true);
+    xhr.send(formData);
+  }
+
+  uploadTo().then((_) => {
+    console.log('ok');
+  });
+</script>
+
+</body>
+
+</html>

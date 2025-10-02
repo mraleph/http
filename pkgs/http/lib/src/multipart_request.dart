@@ -13,6 +13,8 @@ import 'utils.dart';
 
 final _newlineRegExp = RegExp(r'\r\n|\r|\n');
 
+typedef ProgressCallback = void Function({required int uploaded, int? total});
+
 /// A `multipart/form-data` request.
 ///
 /// Such a request has both string [fields], which function as normal form
@@ -45,7 +47,9 @@ class MultipartRequest extends BaseRequest {
   /// The list of files to upload for this request.
   final files = <MultipartFile>[];
 
-  MultipartRequest(super.method, super.url);
+  final ProgressCallback? onUploadProgress;
+
+  MultipartRequest(super.method, super.url, {this.onUploadProgress});
 
   /// The total length of the request body, in bytes.
   ///
